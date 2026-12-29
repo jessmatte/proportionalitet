@@ -1,0 +1,850 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+  <meta charset="UTF-8">
+<!-- This site is hosted on Netlify. Anyone can build and deploy a site
+     like this one for free: https://netlify.new/?utm_campaign=loops&utm_source=ai-legible&utm_medium=owned&utm_content=comment&utm_id=00ab6cb1-2c4b-4b36-916a-036f71f3e6ca
+     Netlify hosting facts for this site: static/SSR served via Netlify Edge. -->
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Proportionalitet Studio</title>
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Vue 3 CDN -->
+  <script src="https://unpkg.com/vue@3/dist/vue.global.prod.js"></script>
+  <style>
+    [v-cloak] { display: none; }
+    body { touch-action: manipulation; }
+
+    .glass-card {
+      background: rgba(255, 255, 255, 0.9);
+      backdrop-filter: blur(12px);
+      border: 1px solid rgba(226, 232, 240, 0.9);
+    }
+    .graph-canvas {
+      background: #0f172a;
+      border-radius: 16px;
+      user-select: none;
+    }
+    .grid-line {
+      stroke: #1e293b;
+      stroke-width: 1.2;
+    }
+    .axis-line {
+      stroke: #64748b;
+      stroke-width: 2.5;
+    }
+  </style>
+</head>
+<body class="bg-slate-900 text-slate-100 font-sans h-screen overflow-hidden p-3 flex flex-col justify-between">
+  <div id="app" v-cloak class="max-w-7xl w-full mx-auto h-full flex flex-col justify-between space-y-3">
+    
+    <!-- Top Header Bar -->
+    <header class="glass-card rounded-2xl px-5 py-2.5 flex items-center justify-between shrink-0 shadow-lg text-slate-800">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-indigo-600 text-white flex items-center justify-center font-black text-lg shadow-md">
+          k
+        </div>
+        <div>
+          <h1 class="text-base sm:text-lg font-black tracking-tight text-slate-900">Proportionalitet Studio</h1>
+          <p class="text-xs text-slate-500">Interaktiv träning på grafer, tabeller &amp; k-värden</p>
+        </div>
+      </div>
+      
+      <!-- Actions, Stepper Progress & Concept Guide Button -->
+      <div class="flex items-center gap-3">
+        <button @click="showConceptModal = true" 
+                class="px-3 py-1.5 bg-indigo-50 border border-indigo-200 hover:bg-indigo-100 text-indigo-700 rounded-xl text-xs font-black transition flex items-center gap-1.5 shadow-sm">
+          <span>📖 Vad är proportionalitet &amp; k-värde?</span>
+        </button>
+
+        <div class="flex items-center gap-1.5">
+          <div v-for="stepNum in 6" :key="stepNum"
+               class="w-8 h-8 rounded-lg flex items-center justify-center text-xs font-bold transition-all duration-300"
+               :class="[
+                 completedCount >= stepNum ? 'bg-emerald-500 text-white shadow-md shadow-emerald-500/20' :
+                 (currentStepIndex + 1 === stepNum ? 'bg-indigo-600 text-white ring-4 ring-indigo-100 scale-105' : 'bg-slate-200 text-slate-500')
+               ]">
+            <span v-if="completedCount >= stepNum">✓</span>
+            <span v-else>{{ stepNum }}</span>
+          </div>
+        </div>
+
+        <button @click="showCalc = !showCalc" 
+                class="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-100 rounded-xl text-xs font-bold transition flex items-center gap-2 shadow-sm">
+          <span>🧮 Miniräknare</span>
+          <span class="text-[10px]">{{ showCalc ? '▲' : '▼' }}</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Main Grid Workspace -->
+    <main class="grid grid-cols-1 md:grid-cols-12 gap-3 flex-1 min-h-0">
+      
+      <!-- LEFT: SVG Interactive Canvas Viewport -->
+      <section class="md:col-span-7 bg-slate-950 rounded-2xl p-4 border border-slate-800 flex flex-col justify-between items-center relative overflow-hidden shadow-2xl h-full">
+        
+        <div class="w-full flex justify-between items-center px-4 py-2 bg-slate-900/80 border border-slate-800 rounded-xl text-xs font-bold text-slate-300 backdrop-blur-md">
+          <span class="text-indigo-400 font-mono">{{ currentStep.yLabel }}</span>
+          <span class="text-slate-400 uppercase tracking-widest text-[10px]">Uppgift {{ currentStepIndex + 1 }} av 6</span>
+          <span class="text-emerald-400 font-mono">{{ currentStep.xLabel }}</span>
+        </div>
+
+        <div class="w-full flex-1 flex items-center justify-center p-2 relative min-h-0">
+          <svg viewBox="-20 -20 560 380" class="graph-canvas w-full h-full max-h-[400px] object-contain">
+            
+            <!-- Grid Background -->
+            <g>
+              <line v-for="i in 10" :key="'gridx'+i" :x1="60 + i * 40" y1="20" :x2="60 + i * 40" y2="300" class="grid-line" />
+              <line v-for="i in 7" :key="'gridy'+i" x1="60" :y1="20 + i * 40" x2="460" :y2="20 + i * 40" class="grid-line" />
+            </g>
+
+            <!-- Axes -->
+            <line x1="60" y1="300" x2="490" y2="300" class="axis-line" marker-end="url(#arrow)" />
+            <line x1="60" y1="300" x2="60" y2="10" class="axis-line" marker-end="url(#arrow)" />
+
+            <defs>
+              <marker id="arrow" viewBox="0 0 10 10" refX="6" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 0 L 10 5 L 0 10 z" fill="#64748b" />
+              </marker>
+            </defs>
+
+            <!-- Axis Labels -->
+            <text x="495" y="338" font-size="12" font-weight="800" fill="#94a3b8" text-anchor="end">{{ currentStep.xUnitLabel }}</text>
+            <text x="60" y="-5" font-size="12" font-weight="800" fill="#94a3b8" text-anchor="middle">{{ currentStep.yUnitLabel }}</text>
+
+            <!-- Ticks & Values -->
+            <g font-size="10" font-weight="bold" fill="#64748b" text-anchor="middle" font-family="monospace">
+              <template v-for="(tick, idx) in currentStep.xTicks" :key="'xtick'+idx">
+                <line :x1="tick.x" y1="297" :x2="tick.x" y2="305" stroke="#475569" stroke-width="1.5" />
+                <text :x="tick.x" y="320">{{ tick.label }}</text>
+              </template>
+
+              <template v-for="(tick, idx) in currentStep.yTicks" :key="'ytick'+idx">
+                <line x1="53" :y1="tick.y" x2="61" :y2="tick.y" stroke="#475569" stroke-width="1.5" />
+                <text x="48" :y="tick.y + 3" text-anchor="end">{{ tick.label }}</text>
+              </template>
+            </g>
+
+            <!-- STEP 1: Dynamic Line & Point with Coordinates Tag -->
+            <g v-if="currentStep.type === 'slider_explore'">
+              <line :x1="60" :y1="300" 
+                    :x2="460" 
+                    :y2="300 - (sliderK * 10 * 320 / 200)" 
+                    stroke="#6366f1" stroke-width="4" stroke-linecap="round" />
+              
+              <circle :cx="220" 
+                      :cy="300 - (sliderK * 4 * 160 / 100)" 
+                      r="7" fill="#f43f5e" stroke="#ffffff" stroke-width="2.5" />
+              
+              <rect :x="230" :y="300 - (sliderK * 4 * 160 / 100) - 14" width="95" height="22" rx="6" fill="#1e293b" stroke="#f43f5e" stroke-width="1.5"/>
+              <text :x="277" :y="300 - (sliderK * 4 * 160 / 100) + 1" font-size="10" font-weight="bold" fill="#ffffff" text-anchor="middle" font-family="monospace">
+                (4 kg, {{ sliderK * 4 }} kr)
+              </text>
+            </g>
+
+            <!-- Static Lines with Visual Cues (Q2 & Q6 visual badges) -->
+            <g v-if="currentStep.lines">
+              <g v-for="(line, idx) in currentStep.lines" :key="'line'+idx">
+                <line :x1="line.x1" :y1="line.y1" :x2="line.x2" :y2="line.y2" :stroke="line.color" stroke-width="4" stroke-linecap="round" />
+                
+                <g v-if="line.label">
+                  <rect :x="line.lx - 6" :y="line.ly - 13" :width="line.label.length * 8.5 + 12" height="20" rx="6" :fill="line.color" />
+                  <text :x="line.lx" :y="line.ly" font-size="11" font-weight="900" fill="#ffffff">{{ line.label }}</text>
+                </g>
+              </g>
+            </g>
+
+          </svg>
+        </div>
+
+        <!-- Interactive Slider Controls (Step 1) -->
+        <div v-if="currentStep.type === 'slider_explore'" class="w-full bg-slate-900 border border-slate-800 p-3 rounded-xl flex items-center justify-between gap-4">
+          <span class="text-xs font-bold text-slate-300">Justera k-värdet (jämförpris):</span>
+          <input type="range" min="10" max="50" step="5" v-model.number="sliderK" class="flex-1 accent-indigo-500 cursor-pointer">
+          <span class="font-mono font-black text-indigo-400 text-sm bg-slate-950 px-3 py-1 border rounded-lg border-indigo-500/30">
+            k = {{ sliderK }} kr/kg
+          </span>
+        </div>
+
+      </section>
+
+      <!-- RIGHT: Interactive Sub-Questions Workspace -->
+      <section class="md:col-span-5 glass-card rounded-2xl p-4 flex flex-col justify-between h-full overflow-y-auto relative text-slate-800">
+        
+        <!-- Floating Calculator -->
+        <div v-if="showCalc" class="bg-slate-900 text-white p-3.5 rounded-2xl shadow-2xl border border-slate-700 space-y-2 mb-2 transition-all">
+          <div class="flex items-center justify-between border-b border-slate-700 pb-1.5">
+            <span class="text-xs font-bold text-slate-300">Miniräknare</span>
+            <button @click="showCalc = false" class="text-slate-400 hover:text-white font-bold text-xs bg-slate-800 px-2 py-0.5 rounded-lg">✕ Dölj</button>
+          </div>
+          <div class="bg-slate-950 p-2.5 rounded-xl text-right font-mono text-xl font-black text-emerald-400 overflow-x-auto min-h-[40px] flex items-center justify-end">
+            {{ calcDisplay || '0' }}
+          </div>
+          <div class="grid grid-cols-4 gap-1.5 text-xs font-bold">
+            <button @click="calcClear" class="bg-rose-600 hover:bg-rose-700 p-2.5 rounded-xl text-white col-span-2">C</button>
+            <button @click="calcOp('/')" class="bg-slate-800 hover:bg-slate-700 p-2.5 rounded-xl text-amber-400">÷</button>
+            <button @click="calcOp('*')" class="bg-slate-800 hover:bg-slate-700 p-2.5 rounded-xl text-amber-400">×</button>
+            
+            <button v-for="n in ['7','8','9']" :key="n" @click="calcAppend(n)" class="bg-slate-800 hover:bg-slate-700 p-2.5 rounded-xl text-white">{{ n }}</button>
+            <button @click="calcOp('-')" class="bg-slate-800 hover:bg-slate-700 p-2.5 rounded-xl text-amber-400">-</button>
+            
+            <button v-for="n in ['4','5','6']" :key="n" @click="calcAppend(n)" class="bg-slate-800 hover:bg-slate-700 p-2.5 rounded-xl text-white">{{ n }}</button>
+            <button @click="calcOp('+')" class="bg-slate-800 hover:bg-slate-700 p-2.5 rounded-xl text-amber-400">+</button>
+            
+            <button v-for="n in ['1','2','3']" :key="n" @click="calcAppend(n)" class="bg-slate-800 hover:bg-slate-700 p-2.5 rounded-xl text-white">{{ n }}</button>
+            <button @click="calcEquals" class="bg-indigo-600 hover:bg-indigo-700 p-2.5 rounded-xl text-white row-span-2 flex items-center justify-center font-extrabold text-base">=</button>
+            
+            <button @click="calcAppend('0')" class="bg-slate-800 hover:bg-slate-700 p-2.5 rounded-xl text-white col-span-2">0</button>
+            <button @click="calcAppend('.')" class="bg-slate-800 hover:bg-slate-700 p-2.5 rounded-xl text-white">.</button>
+          </div>
+        </div>
+
+        <div class="space-y-3">
+          <div class="flex items-center justify-between border-b border-slate-200 pb-2">
+            <span class="text-xs font-black text-slate-400 uppercase tracking-wider">Uppgift {{ currentStepIndex + 1 }} av 6</span>
+            <span class="text-xs font-black text-indigo-600 bg-indigo-50 border border-indigo-200 px-3 py-1 rounded-full">
+              Steg-för-steg
+            </span>
+          </div>
+
+          <!-- SUB-QUESTIONS STACK -->
+          <div v-for="(sub, sIdx) in currentStep.subQuestions" :key="currentStep.id + '-sub-' + sIdx"
+               class="border rounded-2xl p-3.5 transition-all duration-300"
+               :class="[
+                 subState[sIdx].solved ? 'bg-emerald-50/70 border-emerald-300 shadow-sm' : 
+                 (activeSubIndex === sIdx ? 'bg-white border-indigo-400 shadow-md ring-2 ring-indigo-100' : 'bg-slate-100/60 border-slate-200 opacity-50')
+               ]">
+            
+            <div class="flex items-center justify-between mb-2">
+              <span class="text-xs font-extrabold" :class="subState[sIdx].solved ? 'text-emerald-700' : 'text-indigo-900'">
+                {{ sub.label }}
+              </span>
+              <span v-if="subState[sIdx].solved" class="text-xs font-bold text-emerald-700 bg-emerald-100 px-2.5 py-0.5 rounded-full">
+                ✓ Klarad
+              </span>
+              <span v-else-if="activeSubIndex !== sIdx" class="text-xs font-bold text-slate-400">
+                🔒 Låst
+              </span>
+            </div>
+
+            <p class="text-xs sm:text-sm font-semibold text-slate-800 mb-3 leading-relaxed" v-html="sub.prompt"></p>
+
+            <!-- WORKSPACE: Text Input -->
+            <div v-if="sub.inputType === 'text' && activeSubIndex >= sIdx" class="flex gap-2">
+              <input type="text" ref="activeInputRef" v-model="textAnswers[sIdx]" 
+                     :disabled="subState[sIdx].solved"
+                     @keydown.enter="submitSubAnswer(sIdx)" placeholder="Ditt svar..."
+                     class="flex-1 px-3.5 py-2 text-sm font-bold border-2 rounded-xl focus:border-indigo-500 focus:outline-none transition"
+                     :class="subState[sIdx].solved ? 'bg-emerald-100/60 text-emerald-900 border-emerald-300 font-extrabold' : 'bg-white border-slate-300'">
+              <button v-if="!subState[sIdx].solved" @click="submitSubAnswer(sIdx)" class="px-5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-xl text-xs transition shadow-md">
+                Svara
+              </button>
+            </div>
+
+            <!-- WORKSPACE: Choice Options -->
+            <div v-if="sub.inputType === 'choice' && activeSubIndex >= sIdx" class="space-y-1.5">
+              <button v-for="opt in sub.options" :key="opt.value"
+                      :disabled="subState[sIdx].solved"
+                      @click="selectedChoices[sIdx] = opt.value"
+                      :class="[
+                        'w-full py-2.5 px-3.5 rounded-xl text-xs font-bold border transition text-left flex items-center justify-between',
+                        selectedChoices[sIdx] === opt.value ? (subState[sIdx].solved ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm' : 'bg-indigo-600 text-white border-indigo-600 shadow-md') : 'bg-white hover:bg-slate-100 text-slate-800 border-slate-300'
+                      ]">
+                <span>{{ opt.label }}</span>
+              </button>
+              <button v-if="!subState[sIdx].solved" @click="submitSubAnswer(sIdx)" class="w-full mt-2 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-xl text-xs transition shadow-md">
+                Svara
+              </button>
+            </div>
+
+            <!-- WORKSPACE: Q1 Dropdowns (Slope vs Price Relationship) -->
+            <div v-if="sub.inputType === 'dropdown_pair' && activeSubIndex >= sIdx" class="space-y-2.5">
+              <div class="flex items-center gap-2 text-xs font-bold text-slate-700 flex-wrap">
+                <span>Ju</span>
+                <select v-model="dropdownVal1" :disabled="subState[sIdx].solved" class="p-1.5 border-2 rounded-lg bg-white border-indigo-300 text-indigo-900">
+                  <option value="">-- Välj --</option>
+                  <option value="brantare">brantare</option>
+                  <option value="flackare">flackare</option>
+                </select>
+                <span>grafen är, desto</span>
+                <select v-model="dropdownVal2" :disabled="subState[sIdx].solved" class="p-1.5 border-2 rounded-lg bg-white border-indigo-300 text-indigo-900">
+                  <option value="">-- Välj --</option>
+                  <option value="högre">högre</option>
+                  <option value="lägre">lägre</option>
+                </select>
+                <span>är jämförpriset.</span>
+              </div>
+              <button v-if="!subState[sIdx].solved" @click="submitSubAnswer(sIdx)" class="w-full py-2 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-xl text-xs transition shadow-md">
+                Svara
+              </button>
+            </div>
+
+            <!-- Feedback Notifications -->
+            <div v-if="subState[sIdx].feedback" 
+                 class="mt-2.5 p-2.5 rounded-xl text-xs font-semibold flex items-start gap-2 border"
+                 :class="subState[sIdx].feedback.type === 'error' ? 'bg-rose-50 border-rose-200 text-rose-800' : (subState[sIdx].feedback.type === 'warning' ? 'bg-amber-50 border-amber-200 text-amber-900' : 'bg-emerald-50 border-emerald-200 text-emerald-800')">
+              <span class="leading-none">{{ subState[sIdx].feedback.type === 'error' ? '❌' : (subState[sIdx].feedback.type === 'warning' ? '⚠️' : '✅') }}</span>
+              <div class="flex-1 leading-tight">
+                <p class="font-bold">{{ subState[sIdx].feedback.title }}</p>
+                <p>{{ subState[sIdx].feedback.msg }}</p>
+              </div>
+            </div>
+
+          </div>
+
+        </div>
+
+        <!-- Next Step Button -->
+        <div class="pt-3 border-t border-slate-200">
+          <button @click="loadNextStep" 
+                  :disabled="!isCurrentStepCompleted"
+                  :class="[
+                    'w-full py-3 rounded-xl font-extrabold text-xs sm:text-sm shadow-lg transition flex items-center justify-center gap-2',
+                    isCurrentStepCompleted ? 'bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer shadow-emerald-600/20' : 'bg-slate-200 text-slate-400 cursor-not-allowed'
+                  ]">
+            <span>{{ isCurrentStepCompleted ? 'Nästa Graf &amp; Uppgift ➔' : 'Lös alla del-frågor för att gå vidare' }}</span>
+          </button>
+        </div>
+      </section>
+    </main>
+
+    <!-- Expanded Concept Guide Modal: Vad är proportionalitet & k-värde? -->
+    <div v-if="showConceptModal" class="fixed inset-0 bg-slate-950/75 backdrop-blur-md flex items-center justify-center p-4 z-50">
+      <div class="bg-white rounded-3xl max-w-lg w-full p-6 space-y-4 shadow-2xl border border-slate-100 text-slate-800 max-h-[90vh] overflow-y-auto">
+        <div class="flex items-center justify-between border-b pb-3">
+          <div class="flex items-center gap-2">
+            <span class="text-2xl">📘</span>
+            <h2 class="text-lg font-black text-slate-900">Vad är Proportionalitet &amp; k-värde?</h2>
+          </div>
+          <button @click="showConceptModal = false" class="text-slate-400 hover:text-slate-700 font-black text-sm bg-slate-100 px-3 py-1 rounded-xl">✕ Dölj</button>
+        </div>
+
+        <div class="space-y-3.5 text-xs sm:text-sm leading-relaxed text-slate-600">
+          
+          <!-- Mathematical & Practical Definition -->
+          <div class="p-3.5 bg-indigo-50 border border-indigo-100 rounded-2xl space-y-1.5">
+            <h3 class="font-black text-indigo-900 text-sm flex items-center gap-1.5">
+              <span>⚖️</span> Vad betyder att två saker är proportionella?
+            </h3>
+            <p>
+              Två storheter är <b>proportionella</b> om de ändras tillsammans med en <b>jämn takt (konstant kvot)</b>:
+            </p>
+            <ul class="list-disc list-inside space-y-1 font-semibold text-indigo-950">
+              <li>Om du köper <b>dubbelt så mycket</b>, kostar det <b>exakt dubbelt så mycket</b>.</li>
+              <li>Om du köper <b>tre gånger så mycket</b>, kostar det <b>tre gånger så mycket</b>.</li>
+              <li>Kvoten <span class="font-mono bg-indigo-100 px-1.5 py-0.5 rounded">y / x = k</span> är alltid likadan (konstant jämförpris).</li>
+            </ul>
+          </div>
+
+          <!-- Mathematical Formula -->
+          <div class="p-3.5 bg-slate-50 border border-slate-200 rounded-2xl space-y-2">
+            <span class="font-extrabold text-blue-800 text-xs uppercase tracking-wide block">1. Formeln: y = k · x</span>
+            <p>
+              En proportionalitet kan alltid skrivas med formeln <b class="font-mono text-slate-900">y = k · x</b>.
+            </p>
+            <p>
+              <b>k-värdet</b> kallas proportionalitetskonstant och motsvarar i vardagen ett <b>jämförpris</b> (t.ex. kr/kg, kr/st eller km/h).
+            </p>
+          </div>
+
+          <!-- Graphical Rules -->
+          <div class="p-3.5 bg-emerald-50 border border-emerald-200 rounded-2xl text-emerald-900 space-y-1.5">
+            <h3 class="font-black text-emerald-950 text-sm flex items-center gap-1.5">
+              <span>📈</span> Hur ser en proportionalitets-graf ut?
+            </h3>
+            <p>För att en graf ska vara proportionell måste två krav uppfyllas:</p>
+            <ol class="list-decimal list-inside space-y-1 font-semibold text-emerald-950">
+              <li>Grafen måste vara en <b>helt rak linje</b>.</li>
+              <li>Linjen måste starta direkt i <b>origo (0, 0)</b> — dvs m-värdet är 0 (inga startavgifter).</li>
+            </ol>
+          </div>
+
+        </div>
+
+        <button @click="showConceptModal = false" class="w-full py-2.5 bg-indigo-600 text-white rounded-xl font-bold text-xs sm:text-sm hover:bg-indigo-700 transition shadow-md">
+          Jag förstår! Tillbaka till övningarna ➔
+        </button>
+      </div>
+    </div>
+
+    <!-- App Completion Modal -->
+    <div v-if="completionModal" class="fixed inset-0 bg-slate-950/70 backdrop-blur-md flex items-center justify-center p-4 z-50">
+      <div class="bg-white rounded-3xl max-w-sm w-full p-6 text-center space-y-4 shadow-2xl border border-slate-100 text-slate-800">
+        <div class="w-16 h-16 bg-emerald-100 text-emerald-600 rounded-2xl flex items-center justify-center mx-auto text-3xl font-black">
+          🎯
+        </div>
+        <h2 class="text-xl font-black text-slate-900">{{ completionModal.title }}</h2>
+        <p class="text-xs sm:text-sm text-slate-600 leading-relaxed">
+          {{ completionModal.body }}
+        </p>
+
+        <div class="space-y-2 pt-2">
+          <button @click="restartApp" class="w-full py-3 bg-indigo-600 text-white rounded-xl font-bold text-xs sm:text-sm hover:bg-indigo-700 transition shadow-lg">
+            Starta om övningen ↺
+          </button>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <script>
+    const { createApp, ref, computed, onMounted, nextTick } = Vue;
+
+    createApp({
+      setup() {
+        const currentStepIndex = ref(0);
+        const completedCount = ref(0);
+        const showCalc = ref(false);
+        const showConceptModal = ref(false);
+        const sliderK = ref(20);
+
+        const dropdownVal1 = ref('');
+        const dropdownVal2 = ref('');
+
+        // Standard Calculator Logic
+        const calcDisplay = ref('');
+        function calcAppend(val) { calcDisplay.value += val; }
+        function calcOp(op) {
+          if (calcDisplay.value && !['+','-','*','/'].includes(calcDisplay.value.slice(-1))) {
+            calcDisplay.value += op;
+          }
+        }
+        function calcClear() { calcDisplay.value = ''; }
+        function calcEquals() {
+          try {
+            if (calcDisplay.value) {
+              const res = eval(calcDisplay.value);
+              calcDisplay.value = Number.isInteger(res) ? res.toString() : res.toFixed(2);
+            }
+          } catch(e) { calcDisplay.value = 'Fel'; }
+        }
+
+        const currentStep = ref({});
+        const activeSubIndex = ref(0);
+        
+        const textAnswers = ref({});
+        const selectedChoices = ref({});
+        const subState = ref([]);
+        
+        const completionModal = ref(null);
+        const activeInputRef = ref(null);
+
+        function autoFocusInput() {
+          nextTick(() => {
+            if (activeInputRef.value && activeInputRef.value[0]) {
+              activeInputRef.value[0].focus();
+            }
+          });
+        }
+
+        const isCurrentStepCompleted = computed(() => {
+          if (!subState.value || subState.value.length === 0) return false;
+          return subState.value.every(s => s.solved);
+        });
+
+        function validateFlexibleUnit(rawInput, expectedUnit) {
+          const raw = rawInput.toLowerCase();
+          if (expectedUnit === 'kr/kg') return raw.includes('kr/kg') || raw.includes('kr');
+          if (expectedUnit === 'dl') return raw.includes('dl') || raw.includes('deciliter');
+          if (expectedUnit === 'kr') return raw.includes('kr') || raw.includes('kronor');
+          return true;
+        }
+
+        // ==========================================
+        // 6 STEP SEQUENCE
+        // ==========================================
+        function generateStep(stepIndex) {
+          const id = Date.now() + '_' + Math.random();
+
+          // STEP 1: Q1 Slider & Labeled Point at x=4 (2 prices + Lutning Dropdown)
+          if (stepIndex === 0) {
+            return {
+              id,
+              type: 'slider_explore',
+              yScale: 200,
+              yLabel: 'Pris (kr)',
+              xLabel: 'Vikt (kg)',
+              xUnitLabel: 'Vikt (kg)',
+              yUnitLabel: 'Pris (kr)',
+              xTicks: [{x:60, label:'0'}, {x:140, label:'2'}, {x:220, label:'4'}, {x:300, label:'6'}, {x:380, label:'8'}],
+              yTicks: [{y:300, label:'0'}, {y:220, label:'50'}, {y:140, label:'100'}, {y:60, label:'150'}],
+              subQuestions: [
+                {
+                  label: 'a) Pris vid k = 20 kr/kg',
+                  inputType: 'text',
+                  correctVal: 80,
+                  unit: 'kr',
+                  prompt: 'Dra slidern till <b>k = 20 kr/kg</b>. Vad kostar 4 kg godis?'
+                },
+                {
+                  label: 'b) Pris vid k = 40 kr/kg',
+                  inputType: 'text',
+                  correctVal: 160,
+                  unit: 'kr',
+                  prompt: 'Dra slidern till <b>k = 40 kr/kg</b>. Vad kostar 4 kg godis nu?'
+                },
+                {
+                  label: 'c) Samband mellan lutning och jämförpris',
+                  inputType: 'dropdown_pair',
+                  prompt: 'Välj rätt ord för att göra påståendet sant:'
+                }
+              ]
+            };
+          }
+
+          // STEP 2: Q2 Unlabeled Buttons (Graf A vs Graf B visual cues only)
+          if (stepIndex === 1) {
+            const lines = [
+              { label: 'Graf A', color: '#f43f5e', x1: 60, y1: 220, x2: 460, y2: 60, lx: 200, ly: 140 },
+              { label: 'Graf B', color: '#10b981', x1: 60, y1: 300, x2: 460, y2: 140, lx: 280, ly: 230 }
+            ];
+
+            return {
+              id,
+              type: 'lines_static',
+              yLabel: 'Kostnad (kr)',
+              xLabel: 'Vikt (kg)',
+              xUnitLabel: 'Vikt (kg)',
+              yUnitLabel: 'Kostnad (kr)',
+              xTicks: [{x:60, label:'0'}, {x:140, label:'1'}, {x:220, label:'2'}, {x:300, label:'3'}, {x:380, label:'4'}, {x:460, label:'5'}],
+              yTicks: [{y:300, label:'0'}, {y:220, label:'100'}, {y:140, label:'200'}, {y:60, label:'300'}],
+              lines,
+              subQuestions: [
+                {
+                  label: 'a) Identifiera proportionell graf',
+                  inputType: 'choice',
+                  correctValue: 'B',
+                  options: [
+                    { label: 'Graf A', value: 'A' },
+                    { label: 'Graf B', value: 'B' }
+                  ],
+                  prompt: 'Vilken graf visar att kostnaden är <b>proportionell</b> mot vikten?'
+                },
+                {
+                  label: 'b) Rätt formel för Graf B',
+                  inputType: 'choice',
+                  correctValue: 'B_formula',
+                  options: [
+                    { label: 'y = 50x', value: 'B_formula' },
+                    { label: 'y = 50x + 100', value: 'A_formula' }
+                  ],
+                  prompt: 'Vilket funktionsuttryck hör ihop med <b>Graf B</b>?'
+                }
+              ]
+            };
+          }
+
+          // STEP 3: Q3 Recipe Proportions (No green dots, Ticks by 2s aligned with grid)
+          if (stepIndex === 2) {
+            const lines = [{ label: 'y = 2x', color: '#6366f1', x1: 60, y1: 300, x2: 460, y2: 60, lx: 400, ly: 75 }];
+
+            return {
+              id,
+              type: 'table_graph',
+              yLabel: 'Mängd (dl)',
+              xLabel: 'Portioner',
+              xUnitLabel: 'Portioner',
+              yUnitLabel: 'Mängd (dl)',
+              xTicks: [{x:60, label:'0'}, {x:160, label:'2'}, {x:260, label:'4'}, {x:360, label:'6'}, {x:460, label:'8'}],
+              yTicks: [{y:300, label:'0'}, {y:240, label:'4'}, {y:180, label:'8'}, {y:120, label:'12'}, {y:60, label:'16'}],
+              lines,
+              subQuestions: [
+                {
+                  label: 'a) Till 2 portioner',
+                  inputType: 'text',
+                  correctVal: 4,
+                  unit: 'dl',
+                  prompt: 'Till 4 portioner mat behöver man 8 dl makaroner. Hur mycket behövs till <b>2 portioner</b>?'
+                },
+                {
+                  label: 'b) Till 8 portioner',
+                  inputType: 'text',
+                  correctVal: 16,
+                  unit: 'dl',
+                  prompt: 'Hur mycket makaroner behöver man till <b>8 portioner</b>?'
+                },
+                {
+                  label: 'c) Till 6 portioner',
+                  inputType: 'text',
+                  correctVal: 12,
+                  unit: 'dl',
+                  prompt: 'Hur mycket makaroner behöver man till <b>6 portioner</b>?'
+                }
+              ]
+            };
+          }
+
+          // STEP 4: Q4 Pure Math Reasoning (No graph for a, friendly mental math for b)
+          if (stepIndex === 3) {
+            return {
+              id,
+              type: 'reasoning',
+              yLabel: 'Pris (kr)',
+              xLabel: 'Mängd',
+              xUnitLabel: 'Mängd',
+              yUnitLabel: 'Pris (kr)',
+              xTicks: [{x:60, label:'0'}, {x:260, label:'150 g'}, {x:460, label:'300 g'}],
+              yTicks: [{y:300, label:'0'}, {y:210, label:'24 kr'}, {y:120, label:'48 kr'}],
+              subQuestions: [
+                {
+                  label: 'a) Syltburkar (150 g / 24 kr vs 300 g / 48 kr)',
+                  inputType: 'choice',
+                  correctValue: 'yes_jam',
+                  options: [
+                    { label: 'Ja, priset är proportionellt mot vikten.', value: 'yes_jam' },
+                    { label: 'Nej, priset är inte proportionellt.', value: 'no_jam' }
+                  ],
+                  prompt: 'En liten syltburk (150 g) kostar 24 kr och en stor burk (300 g) kostar 48 kr. Är priset <b>proportionellt</b> mot vikten?'
+                },
+                {
+                  label: 'b) Lussekatter (2 st / 20 kr vs 3 st / 33 kr)',
+                  inputType: 'choice',
+                  correctValue: 'no_buns',
+                  options: [
+                    { label: 'Ja, priset är proportionellt.', value: 'yes_buns' },
+                    { label: 'Nej, priset är inte proportionellt.', value: 'no_buns' }
+                  ],
+                  prompt: 'Två lussekatter kostar 20 kr och tre lussekatter kostar 33 kr. Är priset <b>proportionellt</b> mot antalet?'
+                }
+              ]
+            };
+          }
+
+          // STEP 5: Q5 Table Completion & Doubling (No parentheses in choice options)
+          if (stepIndex === 4) {
+            const lines = [{ label: 'y = 2.5x', color: '#6366f1', x1: 60, y1: 300, x2: 460, y2: 60, lx: 400, ly: 80 }];
+
+            return {
+              id,
+              type: 'table_fill',
+              yLabel: 'y-värde',
+              xLabel: 'x-värde',
+              xUnitLabel: 'x',
+              yUnitLabel: 'y',
+              xTicks: [{x:60, label:'0'}, {x:160, label:'2'}, {x:260, label:'4'}, {x:360, label:'6'}, {x:460, label:'8'}],
+              yTicks: [{y:300, label:'0'}, {y:240, label:'5'}, {y:180, label:'10'}, {y:120, label:'15'}, {y:60, label:'20'}],
+              lines,
+              subQuestions: [
+                {
+                  label: 'a) Värde vid x = 4',
+                  inputType: 'text',
+                  correctVal: 10,
+                  unit: '',
+                  prompt: 'Sambandet ges av <b>y = 2.5x</b>. Vad blir y-värdet när <b>x = 4</b>?'
+                },
+                {
+                  label: 'b) Vad händer med y när x fördubblas?',
+                  inputType: 'choice',
+                  correctValue: 'double',
+                  options: [
+                    { label: 'y fördubblas också.', value: 'double' },
+                    { label: 'y ökar alltid med 2.5.', value: 'plus' }
+                  ],
+                  prompt: 'Hur förändras y-värdet i en proportionalitet när x-värdet fördubblas?'
+                }
+              ]
+            };
+          }
+
+          // STEP 6: Q6 Potatoes (No function formula printed on graph line)
+          const lines = [{ label: '', color: '#10b981', x1: 60, y1: 300, x2: 460, y2: 60 }];
+
+          return {
+            id,
+            type: 'potatoes_step',
+            yLabel: 'Pris (kr)',
+            xLabel: 'Vikt (kg)',
+            xUnitLabel: 'Vikt (kg)',
+            yUnitLabel: 'Pris (kr)',
+            xTicks: [{x:60, label:'0'}, {x:160, label:'2'}, {x:260, label:'4'}, {x:360, label:'6'}, {x:460, label:'8'}],
+            yTicks: [{y:300, label:'0'}, {y:240, label:'25'}, {y:180, label:'50'}, {y:120, label:'75'}, {y:60, label:'100'}],
+            lines,
+            subQuestions: [
+              {
+                label: 'a) Beräkna k-värdet',
+                inputType: 'text',
+                correctVal: 12.5,
+                unit: 'kr/kg',
+                prompt: 'För 3 kg potatis får man betala 37,50 kr. Vad är kilo-priset (k-värdet i kr/kg)?'
+              },
+              {
+                label: 'b) Pris för 6 kg',
+                inputType: 'text',
+                correctVal: 75,
+                unit: 'kr',
+                prompt: 'Hur mycket får man betala för <b>6 kg potatis</b>?'
+              }
+            ]
+          };
+        }
+
+        function loadStep(stepIdx) {
+          if (stepIdx >= 6) {
+            triggerCompletionModal();
+            return;
+          }
+
+          currentStepIndex.value = stepIdx;
+          const sData = generateStep(stepIdx);
+          currentStep.value = sData;
+          activeSubIndex.value = 0;
+
+          textAnswers.value = {};
+          selectedChoices.value = {};
+          dropdownVal1.value = '';
+          dropdownVal2.value = '';
+          
+          subState.value = sData.subQuestions.map(() => ({
+            solved: false,
+            feedback: null
+          }));
+
+          autoFocusInput();
+        }
+
+        function loadNextStep() {
+          loadStep(currentStepIndex.value + 1);
+        }
+
+        function submitSubAnswer(sIdx) {
+          const sub = currentStep.value.subQuestions[sIdx];
+          const st = subState.value[sIdx];
+
+          if (sub.inputType === 'text') {
+            const raw = (textAnswers.value[sIdx] || '').trim();
+            if (!raw) {
+              st.feedback = { type: 'error', title: 'Inget svar', msg: 'Fyll i ett svar först.' };
+              return;
+            }
+
+            const match = raw.match(/-?\d+([.,]\d+)?/);
+            if (!match) {
+              st.feedback = { type: 'error', title: 'Felaktigt format', msg: 'Svaret måste innehålla ett tal.' };
+              return;
+            }
+
+            const val = parseFloat(match[0].replace(',', '.'));
+
+            if (Math.abs(val - sub.correctVal) < 0.01) {
+              const hasUnit = validateFlexibleUnit(raw, sub.unit);
+              
+              if (!hasUnit && sub.unit) {
+                st.feedback = {
+                  type: 'warning',
+                  title: 'Rätt tal!',
+                  msg: `Rätt uträknat (${sub.correctVal})! Kom ihåg enheten (${sub.unit}) nästa gång.`
+                };
+              } else {
+                st.feedback = { type: 'success', title: 'Helt rätt!', msg: `Rätt! (${sub.correctVal} ${sub.unit})` };
+              }
+
+              st.solved = true;
+              advanceSubIndex();
+            } else {
+              st.feedback = { type: 'error', title: 'Inte riktigt rätt', msg: `Läs av noga eller använd miniräknaren. Rätt svar var ${sub.correctVal} ${sub.unit}.` };
+            }
+          } else if (sub.inputType === 'choice') {
+            const val = selectedChoices.value[sIdx];
+            if (!val) {
+              st.feedback = { type: 'error', title: 'Inget val', msg: 'Välj ett alternativ ovan.' };
+              return;
+            }
+
+            if (val === sub.correctValue) {
+              st.feedback = { type: 'success', title: 'Helt rätt!', msg: 'Rätt valt och motiverat!' };
+              st.solved = true;
+              advanceSubIndex();
+            } else {
+              let hint = 'Kom ihåg: Ett proportionellt samband MÅSTE vara en rak linje som går genom origo (0,0).';
+              if (currentStepIndex.value === 1 && sub.correctValue === 'A_formula') {
+                hint = 'Graf A har en startavgift m = 100 kr (skär y-axeln vid 100), så formeln är y = 50x + 100.';
+              } else if (currentStepIndex.value === 3 && sub.label.includes('Lussekatter')) {
+                hint = '2 bullar för 20 kr ger 10 kr/st, men 3 bullar för 33 kr ger 11 kr/st. Eftersom styckpriset inte är konstant är det INTE proportionellt.';
+              } else if (currentStepIndex.value === 4 && sub.label.includes('fördubblas')) {
+                hint = 'I en proportionalitet (y = k · x) fördubblas alltid y-värdet om x-värdet fördubblas.';
+              }
+              st.feedback = { type: 'error', title: 'Inte riktigt rätt', msg: hint };
+            }
+          } else if (sub.inputType === 'dropdown_pair') {
+            if (dropdownVal1.value === 'brantare' && dropdownVal2.value === 'högre') {
+              st.feedback = { type: 'success', title: 'Helt rätt!', msg: 'Exakt! Ju brantare linje (högre k-värde), desto högre är priset per kilo.' };
+              st.solved = true;
+              advanceSubIndex();
+            } else {
+              st.feedback = { type: 'error', title: 'Tänk efter en gång till', msg: 'När kilo-priset ökar (t.ex. från 20 till 40 kr/kg), blir linjen brantare eller flackare?' };
+            }
+          }
+        }
+
+        function advanceSubIndex() {
+          if (activeSubIndex.value < currentStep.value.subQuestions.length - 1) {
+            activeSubIndex.value++;
+            autoFocusInput();
+          } else {
+            completedCount.value = Math.max(completedCount.value, currentStepIndex.value + 1);
+
+            if (currentStepIndex.value >= 5) {
+              setTimeout(() => { triggerCompletionModal(); }, 600);
+            }
+          }
+        }
+
+        function triggerCompletionModal() {
+          completionModal.value = {
+            title: 'Proportionalitet Avklarat! 🏆',
+            body: 'Grymt jobbat! Du har gått igenom alla digitala övningsuppgifter. Fortsätt nu med ditt arbetsblad!'
+          };
+        }
+
+        function restartApp() {
+          completedCount.value = 0;
+          completionModal.value = null;
+          loadStep(0);
+        }
+
+        onMounted(() => {
+          window.addEventListener('keydown', (e) => {
+            if (e.shiftKey && (e.key === 'F' || e.key === 'f')) {
+              e.preventDefault();
+              if (subState.value) {
+                subState.value.forEach(s => s.solved = true);
+              }
+              completedCount.value = Math.max(completedCount.value, currentStepIndex.value + 1);
+              loadNextStep();
+            }
+          });
+
+          loadStep(0);
+        });
+
+        return {
+          currentStepIndex,
+          completedCount,
+          showCalc,
+          showConceptModal,
+          sliderK,
+          dropdownVal1,
+          dropdownVal2,
+          calcDisplay,
+          calcAppend,
+          calcOp,
+          calcClear,
+          calcEquals,
+          currentStep,
+          activeSubIndex,
+          textAnswers,
+          selectedChoices,
+          subState,
+          completionModal,
+          activeInputRef,
+          isCurrentStepCompleted,
+          loadNextStep,
+          submitSubAnswer,
+          restartApp
+        };
+      }
+    }).mount('#app');
+  </script>
+</body>
+</html><script async src="/.netlify/scripts/hud?variant=public" data-nf-variant="public" data-netlify-site-id="00ab6cb1-2c4b-4b36-916a-036f71f3e6ca" data-app-host="app.netlify.com" data-account-tier="free"></script>
